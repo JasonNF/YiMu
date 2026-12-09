@@ -193,7 +193,7 @@ struct HGHomeView: View {
         .navigationDestination(item: $openSeries) { HGDetailView(series: $0) }
         .navigationDestination(item: $find) { HGFindScreen(title: $0.title, preset: $0.preset) }
         .navigationDestination(item: $sourceGenre) { HGSourceGenreScreen(route: $0) }
-        .hgPresentsPlayer($playing)
+        .hgPresentsPlayer($playing) { openSeries = $0 }
     }
 
     // MARK: 顶部

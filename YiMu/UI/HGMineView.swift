@@ -50,7 +50,7 @@ struct HGMineView: View {
         .sheet(isPresented: $showSettings) { NavigationStack { HGMineSettings(signedIn: signedIn, onLogout: {
             Task { await logout() }
         }) }.presentationDetents([.large]) }
-        .hgPresentsPlayer($resume)
+        .hgPresentsPlayer($resume) { openDetail = $0 }
         .navigationDestination(item: $openDetail) { HGDetailView(series: $0) }
     }
 

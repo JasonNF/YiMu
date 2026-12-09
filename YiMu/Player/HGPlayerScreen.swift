@@ -135,11 +135,13 @@ struct HGPlayerScreen: View {
 
     /// 推荐流：外面传进来的会话（一部剧一个），竖滑由外层推荐页接管，本页只画一屏
     private let feed: HGFeedHooks?
+    private var onSeriesFinished: ((HGSeries) -> Void)?
 
     init(request: HGPlayerRequest) {
         _session = State(initialValue: HGPlaybackSession.session(for: request))
         _page = State(initialValue: request.index)
         feed = nil
+        onSeriesFinished = request.onSeriesFinished
     }
 
     init(feedSession: HGPlaybackSession, hooks: HGFeedHooks) {
@@ -162,6 +164,11 @@ struct HGPlayerScreen: View {
                     .navigationDestination(isPresented: $detailShown) {
                         HGDetailView(series: session.series, onPlay: { playFromDetail($0) })
                     }
+            }
+            .onChange(of: session.seriesFinished, initial: true) { _, finished in
+                guard finished else { return }
+                onSeriesFinished?(session.series)
+                dismiss()
             }
         } else {
             playerBody

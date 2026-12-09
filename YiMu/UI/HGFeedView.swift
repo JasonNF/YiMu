@@ -340,6 +340,7 @@ struct HGFeedView: View {
     /// 清晰度改了：预备好的下一部按旧档位开的，作废重备
     @AppStorage(HGQuality.key) private var qualityRaw = HGQuality.auto.rawValue
     @State private var full: HGPlayerRequest?
+    @State private var completedSeriesID: String?
     /// 「全集」→ 推进这部剧的详情页（推荐页自己的导航栈里，返回就回推荐）
     @State private var detailSeries: HGSeries?
     @State private var active = false
@@ -465,7 +466,7 @@ struct HGFeedView: View {
             // 首页标签栏胶囊收起 → 推荐右侧栏从它的位置长出来；离开时直接复位（标签栏自己会弹回来）
             if f { railEnterAt = Date(); railMorph = 0; withAnimation(.spring(response: 0.45, dampingFraction: 0.82).delay(0.08)) { railMorph = 1 } }
             else { railMorph = 0 }
-            if f { if session == nil { focus(current) } else { session?.resumeIfSuspended() } }
+            if f { if session == nil { focus(current) } else if detailSeries == nil, full == nil { session?.resumeIfSuspended() } }
             else { session?.suspend() }
         }
         .onDisappear { if !front { active = false; session?.suspend() } }
@@ -473,6 +474,9 @@ struct HGFeedView: View {
             if p == .background, !HGBackgroundPlayback.enabled, let s = session, !s.pip.active, !s.pip.starting { s.pauseForBackground() }
         }
         .navigationDestination(item: $detailSeries) { HGDetailView(series: $0, fromFeed: true) }
+        .onChange(of: detailSeries) { _, detail in
+            if detail == nil, active, full == nil { session?.resumeIfSuspended() }
+        }
         #if DEBUG
         .task {
             guard let n = Double(ProcessInfo.processInfo.environment["HG_DEMO_AUTOSWIPE"] ?? "") else { return }
@@ -491,7 +495,14 @@ struct HGFeedView: View {
             }
         }
         #endif
-        .fullScreenCover(item: $full, onDismiss: { if active { session?.resumeIfSuspended() } }) { HGPlayerScreen(request: $0) }
+        .fullScreenCover(item: $full, onDismiss: {
+            if let id = completedSeriesID {
+                completedSeriesID = nil
+                advance(from: id)
+            } else if active {
+                session?.resumeIfSuspended()
+            }
+        }) { HGPlayerScreen(request: $0) }
         // 看视频的页面不跟白天模式：始终深色
         .environment(\.colorScheme, .dark)
     }
@@ -571,8 +582,14 @@ struct HGFeedView: View {
     }
 
     private func advance(from id: String) {
-        guard active, full == nil, detailSeries == nil, current == id, let idx = model.items.firstIndex(where: { $0.id == id }),
-              let next = model.items[safe: idx + 1] else { return }
+        guard active, full == nil, detailSeries == nil, current == id, sessionID == id,
+              let idx = model.items.firstIndex(where: { $0.id == id }) else { return }
+        guard let next = model.items[safe: idx + 1], HGMediaCache.hasFile(next.episode.vid) else {
+            openDetail()
+            session?.seek(to: 0)
+            model.start()
+            return
+        }
         withAnimation(.easeInOut(duration: 0.35)) { current = next.id }
     }
 
@@ -590,7 +607,9 @@ struct HGFeedView: View {
     private func openFull(_ item: HGFeedModel.Item, episode: Int, at pos: Double) {
         guard let s = session else { return }
         s.suspend()
-        full = HGPlayerRequest(series: s.series, episodes: item.detail.episodes, index: episode, startAt: episode == s.index ? pos : 0)
+        full = HGPlayerRequest(series: s.series, episodes: item.detail.episodes, index: episode,
+                               startAt: episode == s.index ? pos : 0,
+                               onSeriesFinished: { completedSeriesID = $0.id })
     }
 }
 

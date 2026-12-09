@@ -9,6 +9,7 @@ struct HGPlayerRequest: Identifiable {
     let episodes: [HGEpisode]
     let index: Int
     let startAt: Double
+    var onSeriesFinished: ((HGSeries) -> Void)?
 }
 
 /// 一部剧的播放会话：当前集、预载、断点、倍速、弹幕、锁屏信息。
@@ -170,6 +171,7 @@ final class HGPlaybackSession {
     var status: String?
     var failed: String?
     var isPlaying = false
+    private(set) var seriesFinished = false
     /// 用户自己点了暂停（切集途中播放器短暂停着不算）：暂停键 / 极简模式的标题只看这个，滑动时不会闪出来
     private(set) var userPaused = false
     var position: Double = 0
@@ -534,6 +536,7 @@ final class HGPlaybackSession {
         switchT0 = CACurrentMediaTime()
         loadTask?.cancel()
         let from = index
+        seriesFinished = false
         index = i; failed = nil; userPaused = false
         position = 0; duration = 0; danmaku = []; danmakuNotice = nil; frameReady = false
         aheadTask?.cancel()
@@ -797,11 +800,21 @@ final class HGPlaybackSession {
         videoOutput = out
         refreshTier(episode.vid)
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
-        endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+        endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self, weak item] _ in
             MainActor.assumeIsolated {
-                guard let self else { return }
-                if self.feedMode { self.isPlaying = false; self.onFeedEnd?(); return }
-                if self.hasNext { self.next() } else { self.save(force: true, finished: true); self.isPlaying = false }
+                guard let self, let item, self.player.currentItem === item,
+                      !self.stopped, !self.suspended, !self.seriesFinished else { return }
+                if self.feedMode {
+                    self.isPlaying = false
+                    self.onFeedEnd?()
+                } else if self.hasNext {
+                    self.next()
+                } else {
+                    self.isPlaying = false
+                    self.save(force: true, finished: true)
+                    self.seriesFinished = true
+                    self.pip.invalidate()
+                }
             }
         }
         if player.currentItem !== item { player.replaceCurrentItem(with: item) }
@@ -855,7 +868,8 @@ final class HGPlaybackSession {
     }
 
     private func save(force: Bool, finished: Bool = false) {
-        guard !feedMode else { return }
+        // 播完已记录零秒，退出时的 stop() 不能再用最后一次 tick 覆盖。
+        guard !feedMode, !seriesFinished else { return }
         guard force || Date().timeIntervalSince(lastSaved) > 5 else { return }
         lastSaved = Date()
         let pos = finished ? 0 : (duration > 0 && position > duration - 2 ? 0 : position)

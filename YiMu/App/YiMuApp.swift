@@ -349,9 +349,11 @@ struct HGRootView: View {
 
 extension View {
     /// 各页的「播放」交给根上的播放页弹出（见 HGRootRouter.player）
-    func hgPresentsPlayer(_ request: Binding<HGPlayerRequest?>) -> some View {
+    func hgPresentsPlayer(_ request: Binding<HGPlayerRequest?>,
+                          onSeriesFinished: ((HGSeries) -> Void)? = nil) -> some View {
         onChange(of: request.wrappedValue?.id) { _, id in
-            guard id != nil, let r = request.wrappedValue else { return }
+            guard id != nil, var r = request.wrappedValue else { return }
+            r.onSeriesFinished = onSeriesFinished
             HGRootRouter.shared.player = r
             request.wrappedValue = nil
         }

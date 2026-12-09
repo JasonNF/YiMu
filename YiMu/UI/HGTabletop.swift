@@ -232,7 +232,7 @@ struct HGDiscoverTabletop: View {
             .accessibilityIdentifier("hg.tabletop.episodes")
         }
         .task(id: focus?.id) { await loadDetail() }
-        .hgPresentsPlayer($playing)
+        .hgPresentsPlayer($playing, onSeriesFinished: openDetail)
     }
 
     private func play(_ s: HGSeries, _ d: HGDetail, _ i: Int, resume: Bool) {
