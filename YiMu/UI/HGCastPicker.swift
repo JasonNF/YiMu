@@ -15,7 +15,7 @@ struct HGCastPicker: View {
                 ForEach(browser.found) { t in
                     Button { onPick(t); dismiss() } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: "tv").font(.title3).foregroundStyle(HGTheme.accent).frame(width: 30)
+                            Image(systemName: "tv").font(.title3).foregroundStyle(HGTheme.textPrimary).frame(width: 30)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(t.name).foregroundStyle(HGTheme.textPrimary).lineLimit(1)
                                 Text("\(t.kind.rawValue) · \(t.host)").font(.caption).foregroundStyle(HGTheme.textSecondary)
@@ -75,13 +75,13 @@ struct HGCastBanner: View {
     var body: some View {
         if let t = session.target {
             HStack(spacing: 10) {
-                Image(systemName: "tv.fill").foregroundStyle(HGTheme.accent)
+                Image(systemName: "tv.fill").foregroundStyle(HGTheme.textPrimary)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("正在投到 \(t.name)").font(.subheadline.weight(.semibold)).lineLimit(1)
                     Text(session.title).font(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                Button("停止", action: onStop).buttonStyle(.borderedProminent).tint(HGTheme.accent).controlSize(.small)
+                Button("停止", action: onStop).buttonStyle(HGPrimaryButtonStyle(compact: true, onVideo: true))
                     .accessibilityIdentifier("hg.cast.stop")
             }
             .foregroundStyle(.white)

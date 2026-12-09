@@ -37,7 +37,7 @@ struct YiMuApp: App {
     var body: some Scene {
         WindowGroup {
             HGRootView()
-                .tint(HGTheme.accent)
+                .tint(HGTheme.textPrimary)
                 .onAppear { HGAppearance.applyToWindows(appearance) }
                 .onChange(of: appearance) { _, v in HGAppearance.applyToWindows(v) }
         }
@@ -70,7 +70,7 @@ struct HGSideTabRail: View {
                         Text(t.rawValue).font(.system(size: 11, weight: on ? .semibold : .medium))
                             .lineLimit(1).minimumScaleFactor(0.8)
                     }
-                    .foregroundStyle(on ? HGTheme.accent : Color.white.opacity(locked ? 0.3 : 0.85))
+                    .foregroundStyle(Color.white.opacity(on ? 1 : locked ? 0.3 : 0.85))
                     .frame(width: Self.width, height: 54)
                     .contentShape(Rectangle())
                 }
@@ -183,7 +183,7 @@ struct HGRootView: View {
                 ForEach(HGRootTab.allCases, id: \.self) { t in
                     Tab(tabTitle(t), systemImage: tabIcon(t), value: t) {
                         stack { page(t) }
-                            .tint(HGTheme.accent)
+                            .tint(HGTheme.textPrimary)
                             // 推荐页横屏不显示主菜单胶囊（视频右侧是点赞那排 + 返回键）
                             .environment(\.hgSideRail, sideRail && t != .feed)
                             .environment(\.hgFeedFront, tab == .feed)

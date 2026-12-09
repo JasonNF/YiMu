@@ -14,7 +14,10 @@ struct HGDetailView: View {
     @State private var seasons: [HGSeason] = []
     @State private var reviews: [HGSeriesReview] = []
     @State private var reviewTotal = 0
+    @State private var tint: Color = HGTheme.background
+    @State private var expanded = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
 
     private let grid = [GridItem(.adaptive(minimum: 56), spacing: 8)]
 
@@ -35,7 +38,7 @@ struct HGDetailView: View {
                                  current: library.progress(for: series.id)?.episodeIndex,
                                  resumeTitle: continueTitle, backToVideo: onPlay != nil || fromFeed) { start(at: $0, resume: $1) }
             } else {
-                regular
+                regular(geo)
             }
         }
         .background(HGTheme.background)
@@ -50,74 +53,197 @@ struct HGDetailView: View {
         .hgPresentsPlayer($playing)
     }
 
-    private var regular: some View {
-        ScrollView {
+    /// 沉浸式：封面铺满上半屏（从屏幕最上沿、铺到右缘）往下淡进页面，剧名和主按钮压在淡出的底边上。
+    /// 宽屏（内屏 / iPad）竖海报撑不满一整条：同一张封面糊开做底，上面还是「海报 + 剧名 + 按钮」
+    private func regular(_ geo: GeometryProxy) -> some View {
+        let w = geo.size.width
+        let compact = w < 600
+        let bleed = geo.safeAreaInsets.trailing
+        let screenH = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
+        let imageH = compact ? max(260, min((w + bleed) * 1.05, screenH * 0.56)) : min(380, max(300, screenH * 0.42))
+        return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .top, spacing: 14) {
-                    HGCover(url: resolvedSeries.coverURL).frame(width: 112)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(series.series_title).font(.title3.weight(.semibold)).foregroundStyle(HGTheme.textPrimary)
-                        if let n = detail?.episodes.count ?? series.episode_count, n > 0 {
-                            Text("全 \(n) 集").font(.footnote).foregroundStyle(HGTheme.textSecondary)
-                        }
-                        Spacer(minLength: 0)
-                        HStack(spacing: 10) {
-                            Button { start(at: library.progress(for: series.id)?.episodeIndex ?? 0, resume: true) } label: {
-                                Label(continueTitle, systemImage: "play.fill").font(.subheadline.weight(.semibold))
-                                    .padding(.horizontal, 16).padding(.vertical, 9)
-                                    .background(HGTheme.accent, in: Capsule()).foregroundStyle(.white)
-                            }
-                            .disabled(detail == nil)
-                            .accessibilityIdentifier("hg.detail.play")
-                            Button { library.toggleFavorite(resolvedSeries) } label: {
-                                Image(systemName: library.isFavorite(series.id) ? "heart.fill" : "heart")
-                                    .font(.title3).foregroundStyle(library.isFavorite(series.id) ? HGTheme.accent : HGTheme.textSecondary)
-                            }
-                        }
-                    }
-                    .frame(maxHeight: .infinity, alignment: .top)
+                Group {
+                    if compact { compactHeader(width: w, bleed: bleed, imageH: imageH) }
+                    else { wideHeader(width: w, bleed: bleed, imageH: imageH, top: geo.safeAreaInsets.top) }
                 }
-                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: w, alignment: .leading)
 
-                infoBlock
-                if seasons.count > 1 { seasonBar }
+                VStack(alignment: .leading, spacing: 18) {
+                    infoBlock
+                    if seasons.count > 1 { seasonBar }
 
-                if let text = resolvedSeries.description, !text.isEmpty {
-                    Text(text).font(.footnote).foregroundStyle(HGTheme.textSecondary).lineSpacing(3)
-                }
-
-                if !reviews.isEmpty { reviewBlock }
-
-                if let error { HGErrorView(message: error) { Task { await load() } } }
-
-                if let d = detail {
-                    HStack {
-                        Text("选集").font(.headline).foregroundStyle(HGTheme.textPrimary)
-                        Spacer()
+                    if let text = resolvedSeries.description, !text.isEmpty {
+                        Text(text).font(.footnote).foregroundStyle(HGTheme.textSecondary).lineSpacing(3)
+                            .lineLimit(expanded ? nil : 4)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                            .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() } }
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityHint(expanded ? "收起简介" : "展开简介")
                     }
-                    let current = library.progress(for: series.id)?.episodeIndex
-                    LazyVGrid(columns: grid, spacing: 8) {
-                        ForEach(Array(d.episodes.enumerated()), id: \.element.id) { i, ep in
-                            Button {
-                                start(at: i, resume: i == current)
-                            } label: {
-                                let on = i == current
-                                Text("\(ep.number)").font(.subheadline.monospacedDigit())
-                                    .frame(maxWidth: .infinity, minHeight: 40)
-                                    .background(on ? HGTheme.accent.opacity(0.18) : HGTheme.surface,
-                                                in: RoundedRectangle(cornerRadius: HGTheme.radiusSmall, style: .continuous))
-                                    .foregroundStyle(on ? HGTheme.accent : (ep.locked == true ? HGTheme.textTertiary : HGTheme.textPrimary))
-                                    .overlay(alignment: .topTrailing) { badge(ep) }
-                            }
-                            .accessibilityIdentifier("hg.episode.\(ep.number)")
+
+                    if !reviews.isEmpty { reviewBlock }
+
+                    if let error { HGErrorView(message: error) { Task { await load() } } }
+
+                    if let d = detail {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text("选集").font(.headline).foregroundStyle(HGTheme.textPrimary)
+                            Text("共 \(d.episodes.count) 集").font(.footnote).foregroundStyle(HGTheme.textSecondary)
+                            Spacer()
                         }
+                        let current = library.progress(for: series.id)?.episodeIndex
+                        LazyVGrid(columns: grid, spacing: 8) {
+                            ForEach(Array(d.episodes.enumerated()), id: \.element.id) { i, ep in
+                                Button {
+                                    start(at: i, resume: i == current)
+                                } label: {
+                                    let on = i == current
+                                    Text("\(ep.number)").font(.subheadline.monospacedDigit().weight(on ? .semibold : .regular))
+                                        .frame(maxWidth: .infinity, minHeight: 40)
+                                        .background(on ? HGTheme.primaryFill : HGTheme.surface,
+                                                    in: RoundedRectangle(cornerRadius: HGTheme.radiusSmall, style: .continuous))
+                                        .foregroundStyle(on ? HGTheme.primaryText : (ep.locked == true ? HGTheme.textTertiary : HGTheme.textPrimary))
+                                        .overlay(alignment: .topTrailing) { badge(ep) }
+                                }
+                                .accessibilityIdentifier("hg.episode.\(ep.number)")
+                                .accessibilityAddTraits(i == current ? .isSelected : [])
+                            }
+                        }
+                    } else if error == nil {
+                        ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
                     }
-                } else if error == nil {
-                    ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
                 }
+                .padding(.horizontal, 16)
             }
-            .padding()
+            .padding(.bottom, 24)
+            .frame(width: w, alignment: .leading)
         }
+        // 封面顶到屏幕上沿，导航栏（返回键）浮在图上
+        .ignoresSafeArea(.container, edges: .top)
+        .background {
+            ZStack {
+                HGTheme.background
+                // 封面主色从顶上铺下来渐变成底色（跟首页同款）；白天模式只淡淡染一层
+                LinearGradient(stops: [.init(color: tint.opacity(scheme == .dark ? 1 : 0.28), location: 0), .init(color: HGTheme.background, location: 0.7)],
+                               startPoint: .top, endPoint: .bottom)
+            }
+            .ignoresSafeArea()
+        }
+        .task(id: resolvedSeries.coverURL) {
+            guard let url = resolvedSeries.coverURL, let c = await HGHeroTint.color(url), !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.4)) { tint = c }
+        }
+    }
+
+    private func compactHeader(width: CGFloat, bleed: CGFloat, imageH: CGFloat) -> some View {
+        let fullW = width + bleed
+        return ZStack(alignment: .bottom) {
+            Color.clear.frame(width: fullW, height: imageH)
+                // 贴顶裁：人物在上半截；下半截的剧名艺术字淡掉，剧名自己写
+                .overlay(alignment: .top) {
+                    HGCoverFill(url: resolvedSeries.coverURL).frame(width: fullW, height: max(imageH, fullW * 4 / 3))
+                }
+                .clipped()
+                .overlay(alignment: .top) {
+                    LinearGradient(colors: [.black.opacity(0.45), .clear], startPoint: .top, endPoint: .bottom).frame(height: 120)
+                }
+                .mask {
+                    LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.42),
+                                           .init(color: .black.opacity(0.4), location: 0.6),
+                                           .init(color: .black.opacity(0.08), location: 0.74),
+                                           .init(color: .clear, location: 0.84)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+                .accessibilityHidden(true)
+                .frame(maxHeight: .infinity, alignment: .top)
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text(series.series_title).font(.system(size: 28, weight: .heavy)).foregroundStyle(HGTheme.textPrimary)
+                    .lineLimit(3).minimumScaleFactor(0.75)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let n = detail?.episodes.count ?? series.episode_count, n > 0 {
+                    Text("全 \(n) 集").font(.subheadline).foregroundStyle(HGTheme.textSecondary)
+                }
+                actionRow(height: 50).padding(.top, 4)
+            }
+            .padding(.horizontal, 16)
+            .frame(width: width)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(width: fullW, height: imageH + Self.headerBelow)
+    }
+
+    /// 窄屏：图下面给主按钮留的高度（剧名压在图淡出的那截上）
+    private static let headerBelow: CGFloat = 64
+
+    private func wideHeader(width: CGFloat, bleed: CGFloat, imageH: CGFloat, top: CGFloat) -> some View {
+        let fullW = width + bleed
+        let posterH = imageH - top - 56
+        return ZStack(alignment: .bottomLeading) {
+            HGCoverFill(url: resolvedSeries.coverURL)
+                .frame(width: fullW, height: imageH)
+                .blur(radius: 30, opaque: true)
+                .scaleEffect(1.15)
+                .clipped()
+                .overlay { Color.black.opacity(0.35) }
+                .mask {
+                    LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.6), .init(color: .clear, location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+                .accessibilityHidden(true)
+            HStack(alignment: .bottom, spacing: 24) {
+                Color.clear.frame(width: posterH * 3 / 4, height: posterH)
+                    .overlay { HGCoverFill(url: resolvedSeries.coverURL) }
+                    .clipShape(RoundedRectangle(cornerRadius: HGTheme.radius, style: .continuous))
+                    .shadow(color: .black.opacity(0.45), radius: 16, y: 8)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(series.series_title).font(.system(size: 32, weight: .heavy)).foregroundStyle(.white)
+                        .lineLimit(3).minimumScaleFactor(0.7)
+                        .shadow(color: .black.opacity(0.4), radius: 6, y: 2)
+                    if let n = detail?.episodes.count ?? series.episode_count, n > 0 {
+                        Text("全 \(n) 集").font(.subheadline).foregroundStyle(.white.opacity(0.8))
+                    }
+                    actionRow(height: 50, onImage: true).frame(maxWidth: 360).padding(.top, 6)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 24).padding(.bottom, 28)
+            .frame(width: width)
+        }
+        .frame(width: fullW, height: imageH)
+    }
+
+    /// 主按钮（反色大胶囊：继续播放 / 第几集）+ 圆形玻璃追剧键
+    private func actionRow(height: CGFloat, onImage: Bool = false) -> some View {
+        let fav = library.isFavorite(series.id)
+        let p = library.progress(for: series.id)
+        return HStack(spacing: 12) {
+            Button { start(at: p?.episodeIndex ?? 0, resume: true) } label: {
+                VStack(spacing: 1) {
+                    Label(p == nil ? "开始播放" : "继续播放", systemImage: "play.fill").font(.headline)
+                    Text("第 \((p?.episodeIndex ?? 0) + 1) 集").font(.caption2).opacity(0.6)
+                }
+                .foregroundStyle(onImage ? Color.black : HGTheme.primaryText)
+                .frame(maxWidth: .infinity).frame(height: height)
+                .background(onImage ? Color.white : HGTheme.primaryFill, in: Capsule())
+            }
+            .disabled(detail == nil)
+            .opacity(detail == nil ? 0.5 : 1)
+            .accessibilityIdentifier("hg.detail.play")
+            .accessibilityLabel(continueTitle)
+            Button { library.toggleFavorite(resolvedSeries) } label: {
+                Image(systemName: fav ? "heart.fill" : "heart").font(.title3)
+                    .foregroundStyle(fav ? HGTheme.accent : (onImage ? Color.white : HGTheme.textPrimary))
+                    .frame(width: height, height: height)
+                    .hgGlassPill(height / 2)
+            }
+            .accessibilityIdentifier("hg.detail.favorite")
+            .accessibilityLabel(fav ? "取消追剧" : "追剧")
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: 补充信息 / 选季 / 剧评
@@ -134,8 +260,8 @@ struct HGDetailView: View {
                     if let p = info.plays, p > 0 { stat("play.fill", Self.count(p) + "播放") }
                     if let f = info.followers, f > 0 { stat("heart.fill", Self.count(f) + "在追") }
                     if let b = info.badge {
-                        Text(b).font(.caption2.weight(.bold)).foregroundStyle(HGTheme.textPrimary)
-                            .padding(.horizontal, 6).padding(.vertical, 2).background(HGTheme.accent, in: Capsule())
+                        Text(b).font(.caption2.weight(.bold)).foregroundStyle(.white)
+                            .padding(.horizontal, 6).padding(.vertical, 2).background(HGTheme.accentGradient, in: Capsule())
                     }
                 }
                 if let tags = info.tags, !tags.isEmpty {
@@ -171,8 +297,8 @@ struct HGDetailView: View {
                         NavigationLink(value: s.series) {
                             Text("第\(s.season)季").font(.subheadline.weight(on ? .semibold : .regular))
                                 .padding(.horizontal, 14).padding(.vertical, 7)
-                                .background(on ? HGTheme.accent : HGTheme.surface, in: Capsule())
-                                .foregroundStyle(on ? HGTheme.textPrimary : HGTheme.textSecondary)
+                                .background(on ? HGTheme.primaryFill : HGTheme.surface, in: Capsule())
+                                .foregroundStyle(on ? HGTheme.primaryText : HGTheme.textSecondary)
                         }
                         .disabled(on)
                         .accessibilityIdentifier("hg.season.\(s.season)")
@@ -247,7 +373,7 @@ struct HGSeriesReviewRow: View {
                 HStack(spacing: 6) {
                     Text(review.author).font(.caption.weight(.medium)).foregroundStyle(HGTheme.textSecondary)
                     if let s = review.score, s > 0 {
-                        Text(String(format: "%.0f分", Double(s))).font(.caption2.weight(.semibold)).foregroundStyle(HGTheme.accent)
+                        Text(String(format: "%.0f分", Double(s))).font(.caption2.weight(.semibold)).foregroundStyle(HGTheme.textPrimary)
                     }
                     Spacer()
                     if let l = review.likes, l > 0 {

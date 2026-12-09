@@ -13,6 +13,7 @@ final class HGSettingsShots: XCTestCase {
         XCTAssertTrue(entry.waitForExistence(timeout: 20)); entry.tap()
         XCTAssertTrue(app.segmentedControls["hg.home.style"].waitForExistence(timeout: 5) || app.otherElements["hg.home.style"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.buttons["奈飞"].exists && app.buttons["红果"].exists, "首页主题没有奈飞/红果")
+        XCTAssertTrue(app.switches["hg.settings.autoImmersive"].exists, "自绘开关对读屏和测试不再是开关")
         sleep(3); app.swipeUp(); sleep(1); shot("settings")
         let cache = app.buttons["hg.settings.cache"]
         XCTAssertTrue(cache.waitForExistence(timeout: 5)); cache.tap()

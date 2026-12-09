@@ -1245,7 +1245,7 @@ struct HGPlayerScreen: View {
             VStack(spacing: 12) {
                 Text(failed).font(.footnote).foregroundStyle(.white.opacity(0.85)).multilineTextAlignment(.center)
                 HStack {
-                    Button("重试") { session.retry() }.buttonStyle(.borderedProminent).tint(HGTheme.accent)
+                    Button("重试") { session.retry() }.buttonStyle(HGPrimaryButtonStyle(compact: true, onVideo: true))
                     if session.hasNext { Button("下一集") { session.next() }.buttonStyle(.bordered).tint(.white) }
                 }
             }

@@ -33,7 +33,7 @@ struct HGUpdateSheet: View {
         HStack(spacing: 10) {
             Text("v\(HGUpdateChecker.currentVersion)（\(HGUpdateChecker.currentBuild)）").foregroundStyle(HGTheme.textSecondary)
             Image(systemName: "arrow.right").foregroundStyle(HGTheme.textTertiary)
-            Text("v\(update.display)").fontWeight(.semibold).foregroundStyle(HGTheme.accent)
+            Text("v\(update.display)").fontWeight(.semibold).foregroundStyle(HGTheme.textPrimary)
         }
         .font(.title3.monospacedDigit())
         .padding(.vertical, 10).padding(.horizontal, 14)
@@ -48,7 +48,7 @@ struct HGUpdateSheet: View {
             } label: {
                 Text("在 GitHub 查看发行版").fontWeight(.semibold).frame(maxWidth: .infinity).padding(.vertical, 6)
             }
-            .buttonStyle(.borderedProminent).tint(HGTheme.accent)
+            .buttonStyle(HGPrimaryButtonStyle())
             .accessibilityIdentifier("hg.update.open")
             Button("以后再说") { dismiss() }
                 .foregroundStyle(HGTheme.textSecondary)
@@ -110,12 +110,12 @@ struct HGMarkdownView: View {
                         .padding(.top, level <= 2 ? 8 : 4)
                 case .bullet(let s):
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("•").foregroundStyle(HGTheme.accent)
+                        Text("•").foregroundStyle(HGTheme.textTertiary)
                         inline(s).foregroundStyle(HGTheme.textPrimary)
                     }
                 case .ordered(let n, let s):
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("\(n).").monospacedDigit().foregroundStyle(HGTheme.accent)
+                        Text("\(n).").monospacedDigit().foregroundStyle(HGTheme.textTertiary)
                         inline(s).foregroundStyle(HGTheme.textPrimary)
                     }
                 case .quote(let s):
@@ -128,7 +128,7 @@ struct HGMarkdownView: View {
             }
         }
         .font(.subheadline)
-        .tint(HGTheme.accent)
+        .tint(HGTheme.textPrimary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .textSelection(.enabled)
     }
@@ -139,7 +139,7 @@ struct HGAboutSection: View {
     var body: some View {
         Section {
             NavigationLink { HGAboutScreen() } label: {
-                HGSettingRow(icon: "info.circle.fill", tint: .gray, title: "关于一幕") {
+                HGSettingRow(icon: "info.circle.fill", title: "关于一幕") {
                     Text("v\(HGUpdateChecker.currentVersion)").font(.subheadline.monospacedDigit()).foregroundStyle(HGTheme.textSecondary)
                 }
             }
@@ -184,7 +184,7 @@ struct HGAboutScreen: View {
 
             Section {
                 Button { Task { await check() } } label: {
-                    HGSettingRow(icon: "arrow.triangle.2.circlepath", tint: .blue, title: "检查更新") {
+                    HGSettingRow(icon: "arrow.triangle.2.circlepath", title: "检查更新") {
                         switch state {
                         case .idle: EmptyView()
                         case .unpublished: Text("仓库暂无正式版").font(.footnote).foregroundStyle(HGTheme.textSecondary)
@@ -197,11 +197,11 @@ struct HGAboutScreen: View {
                 .disabled(state == .checking)
                 .accessibilityIdentifier("hg.about.check")
                 Button { openURL(HGUpdateChecker.releasesURL) } label: {
-                    HGSettingRow(icon: "list.bullet.rectangle.fill", tint: .indigo, title: "历史版本与更新说明") { link }
+                    HGSettingRow(icon: "list.bullet.rectangle.fill", title: "历史版本与更新说明") { link }
                 }
                 .accessibilityIdentifier("hg.about.releases")
                 Button { openURL(HGUpdateChecker.repoURL) } label: {
-                    HGSettingRow(icon: "chevron.left.forwardslash.chevron.right", tint: Color(white: 0.32), title: "一幕开源仓库",
+                    HGSettingRow(icon: "chevron.left.forwardslash.chevron.right", title: "一幕开源仓库",
                                  subtitle: HGUpdateChecker.repo) { link }
                 }
                 .accessibilityIdentifier("hg.about.repo")

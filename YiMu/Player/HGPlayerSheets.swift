@@ -182,9 +182,9 @@ struct HGEpisodeSheet: View {
                             Button { if let onPick { onPick(i) } else { session.go(to: i) }; close() } label: {
                                 Text("\(ep.number)").font(.subheadline.monospacedDigit())
                                     .frame(maxWidth: .infinity, minHeight: 40)
-                                    .background(i == session.index ? HGTheme.accent : HGTheme.surfaceHigh,
+                                    .background(i == session.index ? HGTheme.primaryFill : HGTheme.surfaceHigh,
                                                 in: RoundedRectangle(cornerRadius: HGTheme.radiusSmall, style: .continuous))
-                                    .foregroundStyle(i == session.index ? Color.white : (ep.locked == true ? HGTheme.textTertiary : HGTheme.textPrimary))
+                                    .foregroundStyle(i == session.index ? HGTheme.primaryText : (ep.locked == true ? HGTheme.textTertiary : HGTheme.textPrimary))
                                     .overlay(alignment: .topTrailing) {
                                         if ep.locked == true { Image(systemName: "lock.fill").font(.system(size: 8)).padding(4).foregroundStyle(HGTheme.textTertiary) }
                                     }

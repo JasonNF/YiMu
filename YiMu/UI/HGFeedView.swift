@@ -365,7 +365,7 @@ struct HGFeedView: View {
                     VStack(spacing: 12) {
                         if let e = model.error {
                             Text(e).foregroundStyle(.white.opacity(0.7)).font(.footnote)
-                            Button("重试") { model.start() }.buttonStyle(.bordered).tint(HGTheme.accent)
+                            Button("重试") { model.start() }.buttonStyle(HGPrimaryButtonStyle(compact: true, onVideo: true))
                         } else {
                             ProgressView().tint(.white)
                             Text("正在准备推荐…")

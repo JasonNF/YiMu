@@ -38,9 +38,9 @@ struct HGEpisodeGrid: View {
                             let on = i == current
                             Text("\(ep.number)").font(.subheadline.monospacedDigit())
                                 .frame(maxWidth: .infinity, minHeight: 40)
-                                .background(on ? HGTheme.accent.opacity(0.18) : HGTheme.surface,
+                                .background(on ? HGTheme.primaryFill : HGTheme.surface,
                                             in: RoundedRectangle(cornerRadius: HGTheme.radiusSmall, style: .continuous))
-                                .foregroundStyle(on ? HGTheme.accent : (ep.locked == true ? HGTheme.textTertiary : HGTheme.textPrimary))
+                                .foregroundStyle(on ? HGTheme.primaryText : (ep.locked == true ? HGTheme.textTertiary : HGTheme.textPrimary))
                                 .overlay(alignment: .topTrailing) {
                                     if ep.locked == true {
                                         Image(systemName: "lock.fill").font(.system(size: 8)).padding(4).foregroundStyle(HGTheme.textTertiary)
@@ -82,7 +82,7 @@ private struct HGEpisodeHeader: View {
                 Button(action: onResume) {
                     Label(resume, systemImage: "play.fill").font(.footnote.weight(.semibold))
                         .padding(.horizontal, 12).padding(.vertical, 7)
-                        .background(HGTheme.accent, in: Capsule()).foregroundStyle(.white)
+                        .background(HGTheme.primaryFill, in: Capsule()).foregroundStyle(HGTheme.primaryText)
                 }
                 .accessibilityIdentifier("hg.tabletop.resume")
             }
@@ -181,7 +181,7 @@ struct HGDiscoverTabletop: View {
                             HGSeriesCard(series: s, subtitle: s.tags?.prefix(2).joined(separator: " · "))
                                 .padding(4)
                                 .overlay(RoundedRectangle(cornerRadius: HGTheme.radius + 4, style: .continuous)
-                                    .stroke(on ? HGTheme.accent : .clear, lineWidth: 2))
+                                    .stroke(on ? HGTheme.textPrimary : .clear, lineWidth: 2))
                                 .contentShape(Rectangle())
                                 .onTapGesture { if on { openDetail(s) } else { focused = s.id } }
                                 .id(s.id)

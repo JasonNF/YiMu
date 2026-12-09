@@ -206,8 +206,8 @@ struct HGDiscoverView: View {
         return Button { chip = c; showAllChips = false } label: {
             Text(c?.name ?? "推荐").font(.subheadline.weight(on ? .semibold : .regular)).lineLimit(1).fixedSize()
                 .padding(.horizontal, 16).frame(height: 34)
-                .background(on ? HGTheme.accent.opacity(0.22) : HGTheme.surface, in: RoundedRectangle(cornerRadius: HGTheme.radiusSmall + 2, style: .continuous))
-                .foregroundStyle(on ? HGTheme.accent : HGTheme.textPrimary)
+                .background(on ? HGTheme.primaryFill : HGTheme.surface, in: RoundedRectangle(cornerRadius: HGTheme.radiusSmall + 2, style: .continuous))
+                .foregroundStyle(on ? HGTheme.primaryText : HGTheme.textPrimary)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("hg.chip.\(c?.name ?? "推荐")")
@@ -224,7 +224,7 @@ struct HGDiscoverView: View {
                         HStack(alignment: .top, spacing: 10) {
                             HGCoverFill(url: s.coverURL).frame(width: 52, height: 70)
                                 .clipShape(RoundedRectangle(cornerRadius: HGTheme.radiusSmall, style: .continuous))
-                            Text("\(i + 1)").font(.subheadline.weight(.heavy)).foregroundStyle(i == 0 ? HGTheme.accent : HGTheme.textSecondary)
+                            Text("\(i + 1)").font(.subheadline.weight(.heavy)).foregroundStyle(i == 0 ? HGTheme.textPrimary : HGTheme.textSecondary)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(s.series_title).font(.subheadline).foregroundStyle(HGTheme.textPrimary).lineLimit(2)
                                     .multilineTextAlignment(.leading)
@@ -265,9 +265,9 @@ struct HGDiscoverView: View {
     private func entryButton(_ e: Entry) -> some View {
         Button { entry = e } label: {
             HStack(spacing: 6) {
-                Image(systemName: e.icon).font(.caption2.weight(.bold)).foregroundStyle(HGTheme.textPrimary)
+                Image(systemName: e.icon).font(.caption2.weight(.bold)).foregroundStyle(.white)
                     .frame(width: 22, height: 22)
-                    .background(HGTheme.accent.gradient, in: RoundedRectangle(cornerRadius: HGTheme.radiusSmall, style: .continuous))
+                    .background(HGTheme.accentGradient, in: RoundedRectangle(cornerRadius: HGTheme.radiusSmall, style: .continuous))
                 Text(e.title).font(.footnote.weight(.medium)).foregroundStyle(HGTheme.textPrimary).lineLimit(1).fixedSize()
             }
             .frame(maxWidth: .infinity).frame(height: 36)
@@ -468,9 +468,9 @@ struct HGBigCard: View {
         if showRank, let r = series.rank {
             Text("\(r)").font(.subheadline.weight(.heavy)).monospacedDigit()
                 .frame(minWidth: 28, minHeight: 26).padding(.horizontal, 4)
-                .background(r <= 3 ? HGTheme.accent : HGTheme.surfaceHigh.opacity(0.92),
+                .background(r <= 3 ? AnyShapeStyle(HGTheme.accentGradient) : AnyShapeStyle(HGTheme.surfaceHigh.opacity(0.92)),
                             in: UnevenRoundedRectangle(bottomTrailingRadius: HGTheme.radius, style: .continuous))
-                .foregroundStyle(HGTheme.textPrimary)
+                .foregroundStyle(r <= 3 ? Color.white : HGTheme.textPrimary)
                 .accessibilityLabel("第 \(r) 名")
         }
     }
@@ -484,9 +484,9 @@ struct HGBigCard: View {
     }
 
     private func tag(_ t: String) -> some View {
-        Text(t).font(.caption2.weight(.bold)).foregroundStyle(HGTheme.textPrimary)
+        Text(t).font(.caption2.weight(.bold)).foregroundStyle(.white)
             .padding(.horizontal, 6).padding(.vertical, 3)
-            .background(HGTheme.accent, in: UnevenRoundedRectangle(bottomLeadingRadius: HGTheme.radiusSmall, style: .continuous))
+            .background(HGTheme.accentGradient, in: UnevenRoundedRectangle(bottomLeadingRadius: HGTheme.radiusSmall, style: .continuous))
     }
 }
 
@@ -728,8 +728,8 @@ struct HGChips: View {
                     Button { pick(value) } label: {
                         Text(title).font((small ? Font.footnote : .subheadline).weight(on ? .semibold : .regular))
                             .padding(.horizontal, small ? 11 : 14).padding(.vertical, small ? 5 : 7)
-                            .background(on ? (small ? HGTheme.accent.opacity(0.2) : HGTheme.accent) : HGTheme.surface, in: Capsule())
-                            .foregroundStyle(on ? (small ? HGTheme.accent : HGTheme.textPrimary) : HGTheme.textSecondary)
+                            .background(on ? HGTheme.primaryFill : HGTheme.surface, in: Capsule())
+                            .foregroundStyle(on ? HGTheme.primaryText : HGTheme.textSecondary)
                     }
                     .accessibilityIdentifier("\(prefix).\(value.isEmpty ? "all" : value)")
                 }
@@ -848,7 +848,7 @@ struct HGSearchView: View {
                     Button { query = s.series_title; submit(s.series_title) } label: {
                         HStack(spacing: 5) {
                             Text("\(i + 1)").font(.caption.weight(.bold).monospacedDigit())
-                                .foregroundStyle(i < 3 ? HGTheme.accent : HGTheme.textTertiary)
+                                .foregroundStyle(i < 3 ? HGTheme.textPrimary : HGTheme.textTertiary)
                             Text(s.series_title).font(.subheadline).foregroundStyle(HGTheme.textPrimary).lineLimit(1)
                         }
                         .padding(.horizontal, 12).frame(height: 32)

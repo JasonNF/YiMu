@@ -170,8 +170,8 @@ struct HGMineView: View {
                 let on = f == filter
                 Button { filter = f } label: {
                     Text(f.rawValue).font(.caption).padding(.horizontal, 12).frame(height: 28)
-                        .background(on ? HGTheme.accent.opacity(0.2) : HGTheme.surfaceHigh, in: RoundedRectangle(cornerRadius: HGTheme.radiusSmall + 2, style: .continuous))
-                        .foregroundStyle(on ? HGTheme.accent : HGTheme.textSecondary)
+                        .background(on ? HGTheme.primaryFill : HGTheme.surfaceHigh, in: RoundedRectangle(cornerRadius: HGTheme.radiusSmall + 2, style: .continuous))
+                        .foregroundStyle(on ? HGTheme.primaryText : HGTheme.textSecondary)
                 }
                 .buttonStyle(.plain)
             }
@@ -228,7 +228,7 @@ struct HGMineView: View {
                                     }
                                 }
                                 .overlay(alignment: .topLeading) {
-                                    if managing { Image(systemName: "minus.circle.fill").font(.title3).foregroundStyle(.white, HGTheme.accent).padding(4) }
+                                    if managing { Image(systemName: "minus.circle.fill").font(.title3).foregroundStyle(.white, .red).padding(4) }
                                 }
                                 .clipShape(RoundedRectangle(cornerRadius: HGTheme.radius, style: .continuous))
                             Text(c.series.series_title).font(.footnote).foregroundStyle(HGTheme.textPrimary).lineLimit(1)
@@ -458,7 +458,7 @@ struct HGPhoneLogin: View {
                     Group { if busy { ProgressView() } else { Text("登录") } }
                         .font(.headline).frame(maxWidth: .infinity).frame(height: 46)
                 }
-                .buttonStyle(.borderedProminent).tint(HGTheme.accent)
+                .buttonStyle(HGPrimaryButtonStyle())
                 .disabled(busy || sentAt == nil || code.count < 4)
                 .accessibilityIdentifier("hg.login.submit")
                 Text("验证码由红果发到你的手机，一幕只转交给红果登录，不保存手机号。")
@@ -487,7 +487,7 @@ struct HGPhoneLogin: View {
                 let body = content.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? content
                 if let url = URL(string: "sms:\(number.replacingOccurrences(of: " ", with: ""))&body=\(body)") { openURL(url) }
             } label: { Text("去发短信").font(.headline).frame(maxWidth: .infinity).frame(height: 46) }
-                .buttonStyle(.borderedProminent).tint(HGTheme.accent)
+                .buttonStyle(HGPrimaryButtonStyle())
                 .accessibilityIdentifier("hg.login.sms")
             Button("已发送，立即验证") { Task { await verifyOnce() } }.font(.subheadline)
             Button("换个号码 / 重新获取验证码") { polling?.cancel(); mfa = nil; code = ""; sentAt = nil; message = nil }
@@ -702,7 +702,7 @@ struct HGBrandFooter: View {
             Button { openURL(HGUpdateChecker.repoURL) } label: {
                 Text("github.com/\(HGUpdateChecker.repo)").font(.caption.monospaced())
             }
-            .tint(HGTheme.accent)
+            .tint(HGTheme.textPrimary)
             .accessibilityIdentifier("hg.footer.repo")
             Text("片源来自红果 / 西饭 / 河马公开接口，接口变化时可能失效。仅供个人学习使用。")
                 .font(.caption2).foregroundStyle(HGTheme.textTertiary)
@@ -786,14 +786,14 @@ struct HGMineSettings: View {
     var body: some View {
         List {
             Section {
-                HGSettingRow(icon: "circle.lefthalf.filled", tint: .indigo, title: "外观") {
+                HGSettingRow(icon: "circle.lefthalf.filled", title: "外观") {
                     Picker("外观", selection: $appearance) {
                         ForEach(HGAppearance.allCases) { Text($0.title).tag($0.rawValue) }
                     }
                     .labelsHidden()
                     .accessibilityIdentifier("hg.settings.appearance")
                 }
-                HGSettingRow(icon: "rectangle.grid.1x2.fill", tint: HGTheme.accent, title: "首页主题") {
+                HGSettingRow(icon: "rectangle.grid.1x2.fill", title: "首页主题") {
                     Picker("首页主题", selection: $homeStyle) {
                         Text("奈飞").tag(HGHomeStyle.netflix.rawValue)
                         Text("红果").tag(HGHomeStyle.classic.rawValue)
@@ -808,22 +808,22 @@ struct HGMineSettings: View {
             .listRowBackground(HGTheme.surface)
 
             Section {
-                HGSettingRow(icon: "sun.max.fill", tint: .orange, title: "环境光") {
+                HGSettingRow(icon: "sun.max.fill", title: "环境光") {
                     Picker("环境光", selection: $ambientLevel) {
                         ForEach(DYVideoAmbient.levels, id: \.self) { Text(DYVideoAmbient.title($0)).tag($0) }
                     }
                     .labelsHidden()
                     .accessibilityIdentifier("hg.settings.ambient")
                 }
-                HGSettingRow(icon: "text.bubble.fill", tint: .blue, title: "弹幕") {
-                    Toggle("弹幕", isOn: $danmakuOn).labelsHidden().tint(HGTheme.accent)
+                HGSettingRow(icon: "text.bubble.fill", title: "弹幕") {
+                    Toggle("弹幕", isOn: $danmakuOn).labelsHidden().toggleStyle(HGSwitchStyle())
                 }
-                HGSettingRow(icon: "headphones", tint: .purple, title: "听书模式", subtitle: "退出 App 后继续播放声音") {
-                    Toggle("听书模式", isOn: $bgPlay).labelsHidden().tint(HGTheme.accent)
+                HGSettingRow(icon: "headphones", title: "听书模式", subtitle: "退出 App 后继续播放声音") {
+                    Toggle("听书模式", isOn: $bgPlay).labelsHidden().toggleStyle(HGSwitchStyle())
                 }
-                HGSettingRow(icon: "arrow.up.left.and.arrow.down.right", tint: .teal, title: "自动沉浸式",
+                HGSettingRow(icon: "arrow.up.left.and.arrow.down.right", title: "自动沉浸式",
                              subtitle: "播放 5 秒自动隐藏菜单，暂停时显示") {
-                    Toggle("自动沉浸式", isOn: $autoImmersive).labelsHidden().tint(HGTheme.accent)
+                    Toggle("自动沉浸式", isOn: $autoImmersive).labelsHidden().toggleStyle(HGSwitchStyle())
                         .accessibilityIdentifier("hg.settings.autoImmersive")
                 }
                 .onChange(of: autoImmersive) { _, _ in HGImmersive.shared.override = nil }
@@ -834,7 +834,7 @@ struct HGMineSettings: View {
 
             Section {
                 NavigationLink { DYStorageScreen() } label: {
-                    HGSettingRow(icon: "externaldrive.fill", tint: .green, title: "缓存管理", subtitle: "封面、播放缓存") {
+                    HGSettingRow(icon: "externaldrive.fill", title: "缓存管理", subtitle: "封面、播放缓存") {
                         if let cacheBytes {
                             Text(ByteCountFormatter.string(fromByteCount: cacheBytes, countStyle: .file))
                                 .font(.subheadline.monospacedDigit()).foregroundStyle(HGTheme.textSecondary)
@@ -849,12 +849,12 @@ struct HGMineSettings: View {
 
             Section {
                 Link(destination: HGUpdateChecker.repoURL.appendingPathComponent("issues/new")) {
-                    HGSettingRow(icon: "exclamationmark.bubble.fill", tint: .orange, title: "问题反馈",
+                    HGSettingRow(icon: "exclamationmark.bubble.fill", title: "问题反馈",
                                  subtitle: "前往 GitHub 提交公开问题") { EmptyView() }
                 }
                 .accessibilityIdentifier("hg.settings.feedback")
                 Link(destination: HGUpdateChecker.repoURL.appendingPathComponent("issues")) {
-                    HGSettingRow(icon: "tray.full.fill", tint: .blue, title: "查看反馈",
+                    HGSettingRow(icon: "tray.full.fill", title: "查看反馈",
                                  subtitle: "在 GitHub 查看问题和处理进度") { EmptyView() }
                 }
                 .accessibilityIdentifier("hg.settings.myFeedback")
@@ -890,7 +890,6 @@ struct HGMineSettings: View {
 /// 设置行：左彩色圆角图标块 + 标题 / 小字说明 + 右侧控件
 struct HGSettingRow<Trailing: View>: View {
     let icon: String
-    let tint: Color
     let title: String
     var subtitle: String? = nil
     @ViewBuilder var trailing: () -> Trailing
@@ -899,9 +898,9 @@ struct HGSettingRow<Trailing: View>: View {
         HStack(spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(HGTheme.textPrimary)
                 .frame(width: 29, height: 29)
-                .background(tint.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .background(HGTheme.surfaceHigh, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.body).foregroundStyle(HGTheme.textPrimary)
                 if let subtitle { Text(subtitle).font(.caption).foregroundStyle(HGTheme.textTertiary) }
