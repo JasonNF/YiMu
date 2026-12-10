@@ -12,17 +12,23 @@ struct HGDetailView: View {
     @State private var library = HGLibrary.shared
     @State private var info: HGSeriesInfo?
     @State private var seasons: [HGSeason] = []
+    /// 选季换到的那一季：在这一页里就地换（集数 / 封面 / 简介 / 剧评 / 进度都跟着换），不另开一页
+    @State private var picked: HGSeries?
     @State private var reviews: [HGSeriesReview] = []
     @State private var reviewTotal = 0
     @State private var tint: Color = HGTheme.background
     @State private var expanded = false
+    /// 剧评页由详情自己压栈：详情多半是被别的页按状态压进来的，在里面按值压栈会排到详情下面（见 hgOpensSeries）
+    @State private var reviewsShown = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
 
     private let grid = [GridItem(.adaptive(minimum: 56), spacing: 8)]
 
+    private var current: HGSeries { picked ?? series }
+
     private var resolvedSeries: HGSeries {
-        var s = series
+        var s = current
         if let d = detail {
             if (s.cover ?? "").isEmpty { s.cover = d.cover }
             if (s.description ?? "").isEmpty { s.description = d.description }
@@ -35,8 +41,9 @@ struct HGDetailView: View {
         GeometryReader { geo in
             if let crease = HGTabletop.crease(geo) {
                 HGDetailTabletop(series: resolvedSeries, detail: detail, crease: crease,
-                                 current: library.progress(for: series.id)?.episodeIndex,
-                                 resumeTitle: continueTitle, backToVideo: onPlay != nil || fromFeed) { start(at: $0, resume: $1) }
+                                 current: library.progress(for: current.id)?.episodeIndex,
+                                 resumeTitle: continueTitle, backToVideo: onPlay != nil || fromFeed,
+                                 seasons: seasons, pickSeason: pick) { start(at: $0, resume: $1) }
             } else {
                 regular(geo)
             }
@@ -47,8 +54,9 @@ struct HGDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         // 发现页把导航栏藏了（官方剧场排版），详情要显示回来，不然没有返回键
         .toolbarVisibility(.visible, for: .navigationBar)
-        .task { HGTrace.log("ui 打开详情 \(series.series_title)"); if detail == nil { await load() } }
-        .task { await loadExtras() }
+        .task(id: current.series_id) { HGTrace.log("ui 打开详情 \(current.series_title)"); if detail == nil { await load() } }
+        .task(id: current.series_id) { await loadExtras() }
+        .navigationDestination(isPresented: $reviewsShown) { HGReviewsScreen(seriesID: current.series_id, title: current.series_title) }
 
         .hgPresentsPlayer($playing)
     }
@@ -71,7 +79,12 @@ struct HGDetailView: View {
 
                 VStack(alignment: .leading, spacing: 18) {
                     infoBlock
-                    if seasons.count > 1 { seasonBar }
+                    if seasons.count > 1 {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("选季").font(.headline).foregroundStyle(HGTheme.textPrimary)
+                            HGSeasonBar(seasons: seasons, current: current.series_id, pick: pick)
+                        }
+                    }
 
                     if let text = resolvedSeries.description, !text.isEmpty {
                         Text(text).font(.footnote).foregroundStyle(HGTheme.textSecondary).lineSpacing(3)
@@ -93,13 +106,13 @@ struct HGDetailView: View {
                             Text("共 \(d.episodes.count) 集").font(.footnote).foregroundStyle(HGTheme.textSecondary)
                             Spacer()
                         }
-                        let current = library.progress(for: series.id)?.episodeIndex
+                        let watching = library.progress(for: current.id)?.episodeIndex
                         LazyVGrid(columns: grid, spacing: 8) {
                             ForEach(Array(d.episodes.enumerated()), id: \.element.id) { i, ep in
                                 Button {
-                                    start(at: i, resume: i == current)
+                                    start(at: i, resume: i == watching)
                                 } label: {
-                                    let on = i == current
+                                    let on = i == watching
                                     Text("\(ep.number)").font(.subheadline.monospacedDigit().weight(on ? .semibold : .regular))
                                         .frame(maxWidth: .infinity, minHeight: 40)
                                         .background(on ? HGTheme.primaryFill : HGTheme.surface,
@@ -108,7 +121,7 @@ struct HGDetailView: View {
                                         .overlay(alignment: .topTrailing) { badge(ep) }
                                 }
                                 .accessibilityIdentifier("hg.episode.\(ep.number)")
-                                .accessibilityAddTraits(i == current ? .isSelected : [])
+                                .accessibilityAddTraits(i == watching ? .isSelected : [])
                             }
                         }
                     } else if error == nil {
@@ -160,10 +173,10 @@ struct HGDetailView: View {
                 .frame(maxHeight: .infinity, alignment: .top)
 
             VStack(alignment: .leading, spacing: 10) {
-                Text(series.series_title).font(.system(size: 28, weight: .heavy)).foregroundStyle(HGTheme.textPrimary)
+                Text(current.series_title).font(.system(size: 28, weight: .heavy)).foregroundStyle(HGTheme.textPrimary)
                     .lineLimit(3).minimumScaleFactor(0.75)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if let n = detail?.episodes.count ?? series.episode_count, n > 0 {
+                if let n = detail?.episodes.count ?? current.episode_count, n > 0 {
                     Text("全 \(n) 集").font(.subheadline).foregroundStyle(HGTheme.textSecondary)
                 }
                 actionRow(height: 50).padding(.top, 4)
@@ -200,10 +213,10 @@ struct HGDetailView: View {
                     .shadow(color: .black.opacity(0.45), radius: 16, y: 8)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(series.series_title).font(.system(size: 32, weight: .heavy)).foregroundStyle(.white)
+                    Text(current.series_title).font(.system(size: 32, weight: .heavy)).foregroundStyle(.white)
                         .lineLimit(3).minimumScaleFactor(0.7)
                         .shadow(color: .black.opacity(0.4), radius: 6, y: 2)
-                    if let n = detail?.episodes.count ?? series.episode_count, n > 0 {
+                    if let n = detail?.episodes.count ?? current.episode_count, n > 0 {
                         Text("全 \(n) 集").font(.subheadline).foregroundStyle(.white.opacity(0.8))
                     }
                     actionRow(height: 50, onImage: true).frame(maxWidth: 360).padding(.top, 6)
@@ -218,8 +231,8 @@ struct HGDetailView: View {
 
     /// 主按钮（反色大胶囊：继续播放 / 第几集）+ 圆形玻璃追剧键
     private func actionRow(height: CGFloat, onImage: Bool = false) -> some View {
-        let fav = library.isFavorite(series.id)
-        let p = library.progress(for: series.id)
+        let fav = library.isFavorite(current.id)
+        let p = library.progress(for: current.id)
         return HStack(spacing: 12) {
             Button { start(at: p?.episodeIndex ?? 0, resume: true) } label: {
                 VStack(spacing: 1) {
@@ -287,30 +300,16 @@ struct HGDetailView: View {
         Label(text, systemImage: icon).font(.caption.weight(.medium)).foregroundStyle(HGTheme.textSecondary).labelStyle(.titleAndIcon)
     }
 
-    private var seasonBar: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("选季").font(.headline).foregroundStyle(HGTheme.textPrimary)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(seasons) { s in
-                        let on = s.series_id == series.series_id
-                        NavigationLink(value: s.series) {
-                            Text("第\(s.season)季").font(.subheadline.weight(on ? .semibold : .regular))
-                                .padding(.horizontal, 14).padding(.vertical, 7)
-                                .background(on ? HGTheme.primaryFill : HGTheme.surface, in: Capsule())
-                                .foregroundStyle(on ? HGTheme.primaryText : HGTheme.textSecondary)
-                        }
-                        .disabled(on)
-                        .accessibilityIdentifier("hg.season.\(s.season)")
-                    }
-                }
-            }
-        }
+    private func pick(_ s: HGSeason) {
+        guard s.series_id != current.series_id else { return }
+        HGTrace.log("ui 选季 \(s.label) \(s.series_title)")
+        picked = s.series
+        detail = nil; error = nil; info = nil; reviews = []; reviewTotal = 0; expanded = false
     }
 
     private var reviewBlock: some View {
         VStack(alignment: .leading, spacing: 10) {
-            NavigationLink(value: HGReviewsRoute(seriesID: series.series_id, title: series.series_title)) {
+            Button { reviewsShown = true } label: {
                 HStack {
                     Text("剧评").font(.headline).foregroundStyle(HGTheme.textPrimary)
                     Text("\(reviewTotal)").font(.subheadline).foregroundStyle(HGTheme.textTertiary)
@@ -328,12 +327,18 @@ struct HGDetailView: View {
     }
 
     private func loadExtras() async {
-        guard series.source == .hongguo else { return }
-        async let i = try? HGAPI.seriesInfo(series.series_id)
-        async let r = try? HGAPI.reviews(series.series_id, offset: 0)
-        info = await i
-        if let r = await r { reviews = r.items; reviewTotal = r.total }
-        if let album = info?.album, let s = try? await HGAPI.seasons(series.series_id, album: album) { seasons = s.results }
+        let sid = current.series_id
+        guard current.source == .hongguo else { return }
+        async let i = try? HGAPI.seriesInfo(sid)
+        async let r = try? HGAPI.reviews(sid, offset: 0)
+        let (loadedInfo, loadedReviews) = await (i, r)
+        // 等的时候换季了：这是上一季的，不要
+        guard sid == current.series_id else { return }
+        info = loadedInfo
+        if let loadedReviews { reviews = loadedReviews.items; reviewTotal = loadedReviews.total }
+        // 各季只查一次，换季不重查（选季条不闪）
+        guard seasons.isEmpty, let album = loadedInfo?.album, let s = try? await HGAPI.seasons(sid, album: album) else { return }
+        seasons = s.results
     }
 
     @ViewBuilder private func badge(_ ep: HGEpisode) -> some View {
@@ -343,21 +348,75 @@ struct HGDetailView: View {
     }
 
     private var continueTitle: String {
-        if let p = library.progress(for: series.id) { return "续播第 \(p.episodeIndex + 1) 集" }
+        if let p = library.progress(for: current.id) { return "续播第 \(p.episodeIndex + 1) 集" }
         return "播放"
     }
 
     private func start(at index: Int, resume: Bool) {
         guard let d = detail else { return }
-        let pos = resume ? (library.progress(for: series.id)?.position ?? 0) : 0
+        let pos = resume ? (library.progress(for: current.id)?.position ?? 0) : 0
         let r = HGPlayerRequest(series: resolvedSeries, episodes: d.episodes, index: index, startAt: pos)
         if let onPlay { onPlay(r) } else { playing = r }
     }
 
     private func load() async {
+        let sid = current.series_id
         error = nil
-        do { detail = try await HGAPI.detail(series.series_id) }
-        catch { self.error = error.localizedDescription }
+        do {
+            let d = try await HGAPI.detail(sid)
+            if sid == current.series_id { detail = d }
+        } catch { if sid == current.series_id { self.error = error.localizedDescription } }
+    }
+}
+
+/// 选季：前三季直接点，再多的收进「更多」下拉（选中的是后面某一季时，下拉上显示那一季）
+struct HGSeasonBar: View {
+    let seasons: [HGSeason]
+    /// 当前这一季的剧集编号
+    let current: String
+    let pick: (HGSeason) -> Void
+    private static let inline = 3
+
+    var body: some View {
+        let more = Array(seasons.dropFirst(Self.inline))
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(seasons.prefix(Self.inline)) { s in
+                    let on = s.series_id == current
+                    Button { pick(s) } label: { pill(s.label, on: on) }
+                        .accessibilityIdentifier("hg.season.\(s.season)")
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                }
+                if !more.isEmpty {
+                    let chosen = more.first { $0.series_id == current }
+                    Menu {
+                        ForEach(more) { s in
+                            Button { pick(s) } label: {
+                                let title = [s.label, s.episode_count.map { "\($0) 集" }].compactMap { $0 }.joined(separator: " · ")
+                                if s.series_id == current { Label(title, systemImage: "checkmark") } else { Text(title) }
+                            }
+                            .accessibilityIdentifier("hg.season.\(s.season)")
+                        }
+                    } label: {
+                        pill(chosen?.label ?? "更多", on: chosen != nil, menu: true)
+                    }
+                    .accessibilityIdentifier("hg.season.more")
+                    .accessibilityLabel(chosen.map { "\($0.label)，更多季" } ?? "更多季")
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func pill(_ text: String, on: Bool, menu: Bool = false) -> some View {
+        HStack(spacing: 4) {
+            Text(text).font(.subheadline.weight(on ? .semibold : .regular))
+            if menu { Image(systemName: "chevron.down").font(.caption2.weight(.semibold)) }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 7)
+        .background(on ? HGTheme.primaryFill : HGTheme.surface, in: Capsule())
+        .foregroundStyle(on ? HGTheme.primaryText : HGTheme.textSecondary)
+        .contentShape(Capsule())
     }
 }
 
@@ -424,5 +483,3 @@ struct HGReviewsScreen: View {
     }
 }
 
-/// 剧评页路由（跟剧集详情一样走根导航栈的 value 导航）
-struct HGReviewsRoute: Hashable { let seriesID: String; let title: String }

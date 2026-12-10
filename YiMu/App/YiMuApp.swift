@@ -235,7 +235,9 @@ struct HGRootView: View {
                     _ = try? await HGAPI.accountStatus()   // 会话过期被登出：库切回游客
                 }
             }
-            .fullScreenCover(item: $router.player) { HGPlayerScreen(request: $0) }
+            // .id：播放页里进详情换了季再播（HGPlayerScreen.playFromDetail）时 player 直接换成新的一场——
+            // 不带 id 的话 SwiftUI 留着原来那页（连它的会话、推进去的详情）只换参数，新的一场出不来
+            .fullScreenCover(item: $router.player) { HGPlayerScreen(request: $0).id($0.id) }
             .onChange(of: tab) { _, t in HGTrace.log("ui 切到 \(t.rawValue)") }
             .onChange(of: router.tabRequest) { _, t in
                 if let t { tab = t; router.tabRequest = nil }
@@ -274,6 +276,14 @@ struct HGRootView: View {
         .onAppear {
             if ProcessInfo.processInfo.environment["HG_DEMO_STORAGE"] == "1" {
                 Task { try? await Task.sleep(for: .seconds(25)); tab = .mine; storageDemo = true }
+            }
+            // 测试：直接打开某部剧的详情（看选季用）
+            if let sid = ProcessInfo.processInfo.environment["HG_DEMO_DETAIL_SERIES"] {
+                Task {
+                    guard let d = try? await HGAPI.detail(sid) else { return }
+                    router.detail = HGSeries(series_id: d.series_id, series_title: d.series_title, cover: d.cover,
+                                             episode_count: d.episodes.count, description: d.description)
+                }
             }
             // 测试：往观看记录 / 收藏里塞 N 部热播剧（看「我的」页面排版用）
             if let n = Int(ProcessInfo.processInfo.environment["HG_DEMO_LIBRARY"] ?? "") {
@@ -341,7 +351,6 @@ struct HGRootView: View {
             content()
                 .background(HGTheme.background)
                 .navigationDestination(for: HGSeries.self) { HGDetailView(series: $0) }
-                .navigationDestination(for: HGReviewsRoute.self) { HGReviewsScreen(seriesID: $0.seriesID, title: $0.title) }
         }
     }
 }

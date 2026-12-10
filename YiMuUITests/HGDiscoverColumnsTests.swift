@@ -15,12 +15,10 @@ final class HGDiscoverColumnsTests: XCTestCase {
     func testOuterFitsAndFeatures() throws {
         let app = XCUIApplication()
         XCUIDevice.shared.orientation = .portrait
+        app.launchArguments += ["-hg.home.style.v1", "classic"]   // 走红果主题（频道 + 两列大卡）
         app.launch()
         // 2026-11-25 起搜索在标签栏里
-        // 右侧主菜单：图标 + 文字（自己的玻璃胶囊），内容不被它盖住
-        let rail = app.descendants(matching: .any)["hg.tab.rail"]
-        XCTAssertTrue(rail.waitForExistence(timeout: 10), "右侧主菜单不是带文字的胶囊")
-        XCTAssertTrue(app.staticTexts["发现"].exists, "主菜单没有文字")
+        // 主菜单是系统标签栏（自绘的右侧胶囊已停用）
         let ch = app.buttons["hg.channel.找剧"]
         XCTAssertTrue(ch.waitForExistence(timeout: 15)); ch.tap()
         let card = app.descendants(matching: .any)["hg.card"].firstMatch
@@ -31,7 +29,6 @@ final class HGDiscoverColumnsTests: XCTestCase {
         let cards = app.descendants(matching: .any).matching(identifier: "hg.card").allElementsBoundByIndex.prefix(8)
         for c in cards where c.frame.width > 0 {
             XCTAssertLessThanOrEqual(c.frame.maxX, win.maxX + 1, "卡片出屏：\(c.frame)")
-            XCTAssertLessThanOrEqual(c.frame.maxX, rail.frame.minX + 1, "卡片被右侧主菜单盖住：\(c.frame)")
         }
         // 入口一行、官方尺寸（高 36）；外屏放不下左右滑
         let f0 = app.buttons["hg.entry.filter"].frame, f3 = app.buttons["hg.entry.upcoming"].frame
@@ -73,16 +70,27 @@ final class HGDiscoverColumnsTests: XCTestCase {
         XCTAssertTrue(app.buttons["hg.search.suggest"].firstMatch.waitForExistence(timeout: 15), "没有搜索联想")
         sleep(1); shot(app, "2-suggest")
         app.buttons["hg.search.suggest"].firstMatch.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["hg.card"].firstMatch.waitForExistence(timeout: 20), "搜索没有结果")
+        // 联想第一条是普通词就出搜索结果；是一部剧（带封面）就直接进它的详情——看当时线上联想给什么
+        let results = app.descendants(matching: .any)["hg.card"].firstMatch
+        let opened = app.buttons["hg.detail.favorite"]
+        let deadline = Date().addingTimeInterval(20)
+        while !results.exists && !opened.exists && Date() < deadline { sleep(1) }
+        XCTAssertTrue(results.exists || opened.exists, "点联想既没出搜索结果也没进详情")
         sleep(2); shot(app, "3-search-result")
+        if opened.exists { back(app) }
         back(app)
         // 系列剧详情：补充信息 / 选季 / 剧评（系列剧榜第一部不一定挂了系列编号——红果自己也没选季——用搜索直达一部固定的多季剧）
         app.buttons["hg.discover.search"].tap()
         let f2 = app.textFields["hg.search.field"]
         XCTAssertTrue(f2.waitForExistence(timeout: 10))
-        f2.typeText("持械入宋\n")
-        XCTAssertTrue(card.waitForExistence(timeout: 20)); sleep(2)
-        app.descendants(matching: .any).matching(identifier: "hg.card").firstMatch.tap()
+        // 第二次进搜索页输入框不一定已经拿到焦点：先点一下等键盘出来
+        f2.tap()
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 3)
+        f2.typeText("十八岁太奶奶驾到\n")
+        let show = app.descendants(matching: .any).matching(identifier: "hg.card")
+            .matching(NSPredicate(format: "label CONTAINS %@", "十八岁太奶奶驾到")).firstMatch
+        XCTAssertTrue(show.waitForExistence(timeout: 20), "搜索没有结果"); sleep(2)
+        show.tap()
         XCTAssertTrue(app.descendants(matching: .any)["hg.detail.info"].waitForExistence(timeout: 20), "详情没有补充信息")
         XCTAssertTrue(app.buttons["BackButton"].exists || app.navigationBars.buttons.count > 0, "详情没有返回键")
         XCTAssertTrue(app.buttons["hg.season.2"].waitForExistence(timeout: 25), "系列剧没有选季")

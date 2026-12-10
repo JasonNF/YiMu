@@ -37,6 +37,9 @@ final class HGHomeHeaderTests: XCTestCase {
         XCTAssertEqual(app.buttons.matching(identifier: "hg.favorites.item.fixture-cloud-a").count, 1)
         XCTAssertTrue(first.isHittable)
         shot("all-favorites-cloud-only")
+        // 「全部」是被压进来的一页：点一部进的是它的详情（不是详情排到下面、上面又盖回一页列表）
+        first.tap()
+        XCTAssertTrue(app.buttons["hg.detail.favorite"].waitForExistence(timeout: 10), "追剧全部里点不进详情")
     }
 
     func testChipsHideOnScroll() throws {

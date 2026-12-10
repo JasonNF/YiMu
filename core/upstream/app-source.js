@@ -277,6 +277,8 @@ function signedSearchRequest({ keyword, page = 1, cursor = null, identity } = {}
 // Catalogue cursors belong to one anonymous identity; keep it in memory for this process only.
 const metadataDevice = { ...DEVICE, version_code: '73532', version_name: '7.3.5.32', manifest_version_code: '73532',
     update_version_code: '73532', pv_player: '73532', iid: localId(), device_id: localId() };
+// 一幕加的：换一个随机设备号（video_detail 对一部分设备号固定回 110001，见 core/video-detail.cjs）
+function renewMetadataDevice() { metadataDevice.iid = localId(); metadataDevice.device_id = localId(); }
 function signedMetadataRequest(apiPath, values = {}, payload = null) {
     if (!['/reading/distribution/category/landpage/v/', '/reading/bookapi/bookmall/cell/change/v', '/novel/player/video_detail/v1/', '/reading/bookapi/bookmall/tab/v1/', '/reading/bookapi/search/suggest/v1/', '/api/novel/origin/album/get_video_list/v1/', '/reading/ugc/novel_comment/book/v1/', '/reading/ugc/novel_comment/item/v1/'].includes(apiPath)) {
         throw new Error('不支持的 App 目录接口');
@@ -722,4 +724,4 @@ function parseAppPlayModel(info, vid, options, inline, requireEncryptionMetadata
         });
 }
 
-module.exports = { fetchAppPlayUrl, signedSearchRequest, signedMetadataRequest, signedAccountRequest, parseSearchInteger, preserveLargeJsonIntegers, requestJson, SEARCH_API, SEARCH_UA, signRaw: { buildMedusa, helios, xGorgon, branchOf, md5, pythonUrlEncode } };
+module.exports = { fetchAppPlayUrl, signedSearchRequest, signedMetadataRequest, renewMetadataDevice, signedAccountRequest, parseSearchInteger, preserveLargeJsonIntegers, requestJson, SEARCH_API, SEARCH_UA, signRaw: { buildMedusa, helios, xGorgon, branchOf, md5, pythonUrlEncode } };

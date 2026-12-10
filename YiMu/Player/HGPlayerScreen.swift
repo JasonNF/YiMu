@@ -340,6 +340,16 @@ struct HGPlayerScreen: View {
             if ProcessInfo.processInfo.environment["HG_DEMO_COMMENTS"] == "1" {
                 Task { try? await Task.sleep(for: .seconds(6)); showComments = true }
             }
+            // 测试：开播 3 秒后进这部剧的详情（等于双指左滑，XCUITest 做不了双指滑）。每次启动只做一次
+            if feed == nil, !HGDemoOnce.playerDetail, ProcessInfo.processInfo.environment["HG_DEMO_PLAYER_DETAIL"] == "1" {
+                HGDemoOnce.playerDetail = true
+                Task {
+                    for _ in 0..<40 {
+                        try? await Task.sleep(for: .seconds(1))
+                        if session.isPlaying && session.position > 3 { openAllEpisodes(); return }
+                    }
+                }
+            }
             #endif
         }
         .onAppear {
@@ -442,6 +452,17 @@ struct HGPlayerScreen: View {
 
     /// 详情里点了某一集：同一集接着放，别的集直接切过去
     private func playFromDetail(_ r: HGPlayerRequest) {
+        // 详情里换了季：这一场会话只管原来那部，换成新一季的播放页。
+        // 这页被详情盖住时已经 disappear 过（当时没收会话），换掉后不会再来一次，在这里收
+        guard r.series.id == session.series.id else {
+            resumeAfterDetail = false
+            session.hide()
+            HGOrientation.playerDisappeared()
+            var next = r
+            next.onSeriesFinished = onSeriesFinished
+            HGRootRouter.shared.player = next
+            return
+        }
         if r.index != session.index {
             if resumeAfterDetail { session.resumeIfSuspended() }   // 先解除挂起，新的一集照常自动开播
             resumeAfterDetail = false
@@ -1746,3 +1767,7 @@ struct HGSurfaceA11y: ViewModifier {
 enum HGRailAnchor {
     nonisolated(unsafe) static var outerBottom: CGFloat = 78
 }
+
+#if DEBUG
+@MainActor enum HGDemoOnce { static var playerDetail = false }
+#endif

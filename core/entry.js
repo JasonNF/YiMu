@@ -2,6 +2,7 @@ import { Buffer } from 'buffer/';
 import { browseList, catalogCover } from './upstream/hongguo-app-catalog.js';
 import { searchApp } from './upstream/hongguo-app-search.js';
 import { fetchAppPlayUrl, signedMetadataRequest, requestJson } from './upstream/app-source.js';
+import { videoDetail } from './video-detail.cjs';
 import { getPlaybackDevice, setIdentityStore } from './upstream/playback-device.js';
 import { website, parseDetail } from './upstream/public.js';
 import { parsePage, toSeconds, cleanControl, setDeviceIdentityFile, MAX_TEXT_LEN, BASE_URL, COMMENT_PATH, USER_AGENT } from './upstream/danmaku.js';
@@ -157,8 +158,7 @@ async function phoneDone(r) {
 async function appEpisodeList(sid) {
   const body = { series_id: String(sid), biz_param: { caller_scene: 'single_col', detail_page_version: 0, from_video_id: '',
     need_all_video_definition: false, need_mp4_align: false, source: 4, video_id_type: 1 } };
-  const s = signedMetadataRequest('/novel/player/video_detail/v1/', {}, body);
-  const j = await requestJson(s.url, { method: 'POST', headers: s.headers, data: s.body }, Date.now() + 10000);
+  const j = await videoDetail(body);
   if (!j || Number(j.code) !== 0) throw Object.assign(new Error('App 剧集详情不可用'), { code: 'APP_DETAIL' });
   const vd = j.data?.video_data || {};
   if (String(vd.series_id_str || vd.series_id || sid) !== String(sid)) throw new Error('App 剧集详情不匹配');
@@ -329,8 +329,7 @@ globalThis.HG = {
   stats(callId, sid) { wrap(callId, async () => {
     const body = { series_id: String(sid), biz_param: { caller_scene: 'single_col', detail_page_version: 0, from_video_id: '',
       need_all_video_definition: false, need_mp4_align: false, source: 4, video_id_type: 1 } };
-    const s = signedMetadataRequest('/novel/player/video_detail/v1/', {}, body);
-    const j = await requestJson(s.url, { method: 'POST', headers: s.headers, data: s.body }, Date.now() + 10000);
+    const j = await videoDetail(body);
     if (!j || Number(j.code) !== 0) throw new Error('剧集统计不可用');
     const vd = j.data?.video_data || {};
     if (String(vd.series_id_str || vd.series_id || sid) !== String(sid)) throw new Error('剧集统计不匹配');

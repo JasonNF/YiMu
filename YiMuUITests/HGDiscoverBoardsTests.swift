@@ -20,6 +20,7 @@ final class HGDiscoverBoardsTests: XCTestCase {
     func testTheater() throws {
         let app = XCUIApplication()
         XCUIDevice.shared.orientation = .portrait
+        app.launchArguments += ["-hg.home.style.v1", "classic"]   // 走红果主题（频道 + 两列大卡）
         app.launch()
         tap(app, "hg.channel.找剧", "没有「找剧」频道")
         XCTAssertTrue(app.buttons["hg.discover.search"].exists, "没有顶部搜索框")

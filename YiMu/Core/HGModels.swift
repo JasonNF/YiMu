@@ -206,6 +206,38 @@ struct HGSeason: Codable, Hashable, Identifiable {
     let episode_count: Int?
     var id: String { series_id }
     var series: HGSeries { HGSeries(series_id: series_id, series_title: series_title, cover: cover, episode_count: episode_count) }
+    /// 「第一季」「第十二季」
+    var label: String { "第\(Self.numerals.string(from: season as NSNumber) ?? "\(season)")季" }
+    private static let numerals: NumberFormatter = {
+        let f = NumberFormatter()
+        f.locale = Locale(identifier: "zh_Hans")
+        f.numberStyle = .spellOut
+        return f
+    }()
+}
+
+extension HGSeries {
+    /// 列表里把同一部剧的各季并成一张卡用的名字：去掉剧名末尾的「第N季 / ：第N季 / 第N部 / 2」。
+    /// 卡片数据里没有系列编号，只能按剧名认——「胭脂刃2之宫锁未央」这种季号在中间的认不出，仍单独一张
+    var seasonGroup: String {
+        let base = series_title.replacingOccurrences(of: #"[\s:：·—-]*(第[0-9一二两三四五六七八九十]{1,3}[季部]|(?<![0-9])[2-9])$"#,
+                                                     with: "", options: .regularExpression)
+        return base.isEmpty ? series_title : base
+    }
+}
+
+extension Array where Element == HGSeries {
+    /// 接上一页：编号重复的、和已有的是同一部剧另一季的都不要（各季进详情页里选）。
+    /// 剧名一字不差的不算另一季——可能是两部同名的剧，照旧各一张
+    func mergingSeasons(with page: [HGSeries] = []) -> [HGSeries] {
+        var ids = Set<String>(), kept: [String: String] = [:]
+        return (self + page).filter { s in
+            guard ids.insert(s.id).inserted else { return false }
+            let group = s.seasonGroup
+            guard let title = kept[group] else { kept[group] = s.series_title; return true }
+            return title == s.series_title
+        }
+    }
 }
 struct HGSeasons: Codable { let results: [HGSeason]; let album: String? }
 /// 剧评（整部剧）

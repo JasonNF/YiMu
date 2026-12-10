@@ -129,8 +129,10 @@ struct HGDetailTabletop: View {
     let crease: HGTabletop.Crease
     let current: Int?
     let resumeTitle: String
-    let play: (Int, Bool) -> Void
     var backToVideo = false
+    var seasons: [HGSeason] = []
+    var pickSeason: (HGSeason) -> Void = { _ in }
+    let play: (Int, Bool) -> Void
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -139,6 +141,10 @@ struct HGDetailTabletop: View {
                 .frame(height: max(0, crease.top))
             Color.clear.frame(height: max(0, crease.bottom - crease.top))   // 折痕带空出来
             VStack(spacing: 0) {
+                if seasons.count > 1 {
+                    HGSeasonBar(seasons: seasons, current: series.series_id, pick: pickSeason)
+                        .padding(.horizontal, 16).padding(.top, 12)
+                }
                 if let d = detail {
                     HGEpisodeHeader(count: d.episodes.count, resume: resumeTitle, onResume: { play(current ?? 0, true) },
                                     onBack: { dismiss() })

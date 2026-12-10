@@ -54,7 +54,7 @@ struct HGHomeRow: Identifiable, Hashable {
             }
             let r = try await HGAPI.rank(zone: zone, board: board, offset: 0, session: "")
             if let z = r.zones, !z.isEmpty { zones = z }
-            rows[k] = r.results
+            rows[k] = r.results.mergingSeasons()
             failed.remove(k)
         } catch {
             failed.insert(k)
@@ -1062,6 +1062,7 @@ struct HGSourceGenreScreen: View {
         .navigationTitle("\(route.source.title) · \(route.genre.label)")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarVisibility(.visible, for: .navigationBar)
+        .hgOpensSeries()
         .task { if items.isEmpty { await load() } }
     }
 

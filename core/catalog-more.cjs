@@ -4,10 +4,13 @@
 const { signedMetadataRequest, requestJson } = require('./upstream/app-source.js');
 const { catalogCover } = require('./upstream/hongguo-app-catalog.js');
 const { cleanTitle } = require('./upstream/hongguo-app-search.js');
+const { assignSeasons } = require('./season-number.cjs');
+const { videoDetail } = require('./video-detail.cjs');
 
 const RANK_API = '/reading/bookapi/bookmall/cell/change/v';
 const FIND_API = '/reading/distribution/category/landpage/v/';
 const RANK_CELL = '7470092475068071998';
+const DETAIL_API = '/novel/player/video_detail/v1/';
 const IDS = ['series_id', 'vid', 'cell_id', 'plan_id', 'book_id', 'related_album_id'];
 const fail = (message, code) => Object.assign(new Error(message), { code });
 const idOf = v => { const s = String(v ?? '').trim(); return /^\d{1,30}$/.test(s) && /[1-9]/.test(s) ? s : ''; };
@@ -17,6 +20,7 @@ async function call(path, values, body, signal) {
   let last;
   for (let t = 0; t < 2; t++) {
     try {
+      if (path === DETAIL_API) return await videoDetail(body, { preserveLargeIntegerFields: IDS }, signal);
       const s = signedMetadataRequest(path, values, body);
       return await requestJson(s.url, { method: body ? 'POST' : 'GET', headers: s.headers, data: s.body, preserveLargeIntegerFields: IDS },
         Date.now() + 10000, signal);
@@ -172,7 +176,6 @@ async function suggest({ query = '', signal } = {}) {
   return { results: out, items };
 }
 
-const DETAIL_API = '/novel/player/video_detail/v1/';
 async function detailRaw(sid, signal) {
   const id = idOf(sid);
   if (!id) throw fail('剧集编号无效', 'APP_INPUT');
@@ -194,7 +197,7 @@ async function info({ sid, signal } = {}) {
     album: idOf(v.related_album_id) || undefined };
 }
 
-/** 系列剧选季：同一系列的各季（去掉已下架的）；不是系列剧回空 */
+/** 系列剧选季：同一系列已上线的各季（去掉已下架、还没上线的）；不是系列剧回空 */
 async function seasons({ sid, album = '', signal } = {}) {
   let albumId = idOf(album);
   if (!albumId) albumId = idOf((await detailRaw(sid, signal)).related_album_id);
@@ -202,18 +205,18 @@ async function seasons({ sid, album = '', signal } = {}) {
   const j = await call('/api/novel/origin/album/get_video_list/v1/', { album_id: albumId, offset: '0', limit: '50' }, null, signal);
   const list = Array.isArray(j?.data?.video_data_list) ? j.data.video_data_list : [];
   const ids = [...new Set(list.map(x => idOf(x?.video_id)).filter(Boolean))];
-  // 列表里混着已下架的旧版本：逐个查详情，能打开的才算一季（同一季多条只留播放多的）
-  const rows = (await Promise.all(ids.map(id => detailRaw(id, signal).then(v => v, () => null)))).filter(Boolean);
-  const bySeason = new Map();
-  for (const v of rows) {
-    const n = Number(v.season_index) || 1;
-    const prev = bySeason.get(n);
-    if (!prev || (Number(v.series_play_cnt) || 0) > (Number(prev.series_play_cnt) || 0)) bySeason.set(n, v);
-  }
-  const results = [...bySeason.entries()].sort((a, b) => a[0] - b[0]).map(([n, v]) => ({
-    season: n, series_id: idOf(v.series_id_str || v.series_id), series_title: cleanTitle(v.series_title),
-    cover: catalogCover(v.series_cover || ''), episode_count: Number(v.episode_cnt) || 0 }));
-  return { results: results.length > 1 ? results : [], album: cleanTitle(j?.data?.album_data?.album_name) || undefined };
+  // 列表里混着已下架的旧版本和还没上线的下一季（0 集，点进去是空的）：逐个查详情，能播的才算一季
+  const details = (await Promise.all(ids.map(id => detailRaw(id, signal).then(v => v, () => null)))).filter(Boolean);
+  const albumName = cleanTitle(j?.data?.album_data?.album_name);
+  const rows = details.flatMap(v => {
+    const id = idOf(v.series_id_str || v.series_id), episodes = Number(v.episode_cnt) || 0;
+    if (!id || !episodes || ![1, 1004].includes(Number(v.content_type))) return [];
+    return [{ id, title: cleanTitle(v.series_title), index: Number(v.season_index) || 0, plays: Number(v.series_play_cnt) || 0,
+      cover: catalogCover(v.series_cover || ''), episodes }];
+  });
+  const results = assignSeasons(rows, albumName, idOf(sid)).map(({ season, row }) => ({
+    season, series_id: row.id, series_title: row.title, cover: row.cover, episode_count: row.episodes }));
+  return { results: results.length > 1 ? results : [], album: albumName || undefined };
 }
 
 /** 整部剧的评论（剧评），带评分；offset 续页 */

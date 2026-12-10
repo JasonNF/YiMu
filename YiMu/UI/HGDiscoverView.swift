@@ -45,6 +45,7 @@ struct HGDiscoverView: View {
     @State private var error: String?
     @State private var openSeries: HGSeries?
     @State private var entry: Entry?
+    @State private var searching = false
     @State private var tabletop = false
     @Environment(\.hgSideRail) private var sideRail
     @State private var loadedKey = ""
@@ -85,6 +86,7 @@ struct HGDiscoverView: View {
         .navigationTitle("发现")
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $openSeries) { HGDetailView(series: $0) }
+        .navigationDestination(isPresented: $searching) { HGSearchView() }
         .navigationDestination(item: $entry) { e in
             switch e {
             case .filter: HGFindScreen()
@@ -102,7 +104,7 @@ struct HGDiscoverView: View {
 
     private var searchBar: some View {
         HStack(spacing: 10) {
-            NavigationLink { HGSearchView() } label: {
+            Button { searching = true } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").foregroundStyle(HGTheme.textTertiary)
                     Text("搜索短剧").foregroundStyle(HGTheme.textTertiary)
@@ -258,7 +260,7 @@ struct HGDiscoverView: View {
             chips[g] = f
         }
         if let tb = c.topBoard, let r = try? await HGAPI.rank(zone: tb.zone, board: tb.board, offset: 0, session: ""), c == channel {
-            top = Array(r.results.prefix(3))
+            top = Array(r.results.mergingSeasons().prefix(3))
         }
     }
 
@@ -342,10 +344,7 @@ struct HGDiscoverView: View {
                 guard c == channel, chipNow == chip, gen == generation else { return }
                 results = r.results; hasMore = r.hasMore ?? false; page += 1
             }
-            let seen = Set(items.map(\.id))
-            var fresh: [HGSeries] = []
-            for s in results where !seen.contains(s.id) && !fresh.contains(where: { $0.id == s.id }) { fresh.append(s) }
-            items += fresh
+            items = items.mergingSeasons(with: results)
         } catch {
             guard c == channel, chipNow == chip, gen == generation else { return }
             self.error = error.localizedDescription
@@ -384,7 +383,7 @@ struct HGWaterfall: View {
                 LazyVStack(spacing: Self.gap) {
                     if i == 0, let lead { lead }
                     ForEach(cols[i]) { s in
-                        NavigationLink(value: s) { HGBigCard(series: s, showRank: showRank) }
+                        HGSeriesLink(series: s) { HGBigCard(series: s, showRank: showRank) }
                             .buttonStyle(.plain)
                             .onAppear { if s.id == items.last?.id || s.id == cols[i].last?.id { loadMore() } }
                     }
@@ -568,6 +567,7 @@ struct HGRankScreen: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarVisibility(.visible, for: .navigationBar)
+        .hgOpensSeries()
         .task(id: key) {
             if let z = initialZone, !appliedInitial {
                 appliedInitial = true
@@ -608,8 +608,9 @@ struct HGRankScreen: View {
                 if !z.contains(where: { $0.id == zone }) { zone = z.first?.id ?? "all" }
                 if !isUpcoming, !visible(zone).contains(where: { $0.id == board }) { board = b }
             }
-            let seen = Set(items.map(\.id))
-            items += r.results.filter { !seen.contains($0.id) }
+            items = items.mergingSeasons(with: r.results)
+            // 并掉的那几季空出来的名次补上，榜上连着排
+            for i in items.indices { items[i].rank = i + 1 }
             offset = r.next; session = r.session; hasMore = r.hasMore
         } catch {
             guard k == key else { return }
@@ -667,6 +668,7 @@ struct HGFindScreen: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarVisibility(.visible, for: .navigationBar)
+        .hgOpensSeries()
         .onAppear { if !started { started = true; select = ["genre": "short_play", "sort": "hot_score"].merging(preset) { $1 } } }
         .task(id: key) { if started { await reload() } }
     }
@@ -702,8 +704,7 @@ struct HGFindScreen: View {
             let r = try await HGAPI.find(select, offset: offset, session: session)
             guard k == key else { return }
             if let f = r.filters, !f.isEmpty { filters = f }
-            let seen = Set(items.map(\.id))
-            items += r.results.filter { !seen.contains($0.id) }
+            items = items.mergingSeasons(with: r.results)
             offset = r.next; session = r.session; hasMore = r.hasMore
         } catch {
             guard k == key else { return }
@@ -819,6 +820,7 @@ struct HGSearchView: View {
         .toolbarVisibility(.visible, for: .navigationBar)
         .onAppear { if submitted.isEmpty && !isTab { focused = true } }
         .navigationDestination(item: $linked) { HGDetailView(series: $0) }
+        .environment(\.hgOpenSeries) { linked = $0 }
         .task(id: query) {
             // 联想：停手 0.25 秒再请求；只有红果有联想
             let q = query.trimmingCharacters(in: .whitespaces)
@@ -870,7 +872,7 @@ struct HGSearchView: View {
         LazyVStack(alignment: .leading, spacing: 10) {
             ForEach(rec) { s in
                 HStack(spacing: 14) {
-                    NavigationLink(value: s) {
+                    Button { linked = s } label: {
                         HStack(spacing: 14) {
                             HGCachedImage(url: s.coverURL) { Rectangle().fill(HGTheme.surfaceHigh) }
                                 .frame(width: 66, height: 88)
@@ -934,12 +936,47 @@ struct HGSearchView: View {
         loading = true; error = nil; defer { loading = false }
         do {
             let r = try await HGAPI.search(submitted, source: source, page: page, cursor: cursor)
-            let seen = Set(items.map(\.id))
-            items += r.results.filter { !seen.contains($0.id) }
+            items = items.mergingSeasons(with: r.results)
             hasMore = r.hasMore ?? false
             cursor = r.cursor; page += 1
         } catch { self.error = error.localizedDescription }
     }
+}
+
+// MARK: - 被压进来的页里开详情
+
+/// 被压进导航栈的页（排行榜 / 筛选 / 搜索 / 「全部」）里点一部剧：由这一页自己开详情。
+/// 这些页是按状态压进来的；在里面再按值压栈（NavigationLink(value:)）的话，详情会排到这一页下面、
+/// 上面盖回一页重建的它（iOS 27.1 模拟器实测）——看着像点了没反应，返回才看到详情
+private struct HGOpenSeriesKey: EnvironmentKey { static let defaultValue: ((HGSeries) -> Void)? = nil }
+extension EnvironmentValues {
+    var hgOpenSeries: ((HGSeries) -> Void)? {
+        get { self[HGOpenSeriesKey.self] }
+        set { self[HGOpenSeriesKey.self] = newValue }
+    }
+}
+
+/// 一部剧的入口：所在的页声明了自己开详情就交给它，否则按值压栈（各标签的根页）
+struct HGSeriesLink<Label: View>: View {
+    let series: HGSeries
+    @ViewBuilder let label: () -> Label
+    @Environment(\.hgOpenSeries) private var open
+    var body: some View {
+        if let open { Button(action: { open(series) }, label: label) } else { NavigationLink(value: series, label: label) }
+    }
+}
+
+private struct HGOpensSeries: ViewModifier {
+    @State private var opened: HGSeries?
+    func body(content: Content) -> some View {
+        content
+            .environment(\.hgOpenSeries) { opened = $0 }
+            .navigationDestination(item: $opened) { HGDetailView(series: $0) }
+    }
+}
+extension View {
+    /// 这一页是被压进来的：里面的剧由它自己开详情
+    func hgOpensSeries() -> some View { modifier(HGOpensSeries()) }
 }
 
 /// 换行排布（展开全部分类用）

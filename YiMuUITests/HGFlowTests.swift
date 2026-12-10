@@ -6,6 +6,8 @@ final class HGFlowTests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["HG_START_TAB"] = "discover"
         app.launchArguments += ["-hg.home.style.v1", "classic"]   // 走红果主题（两列大卡）
+        // 沉浸式默认开（播放满 5 秒藏菜单）：这条从「没开」测起，后面手动开关
+        app.launchArguments += ["-hg.immersive.auto.v2", "NO"]
         app.launch()
         // 发现页是官方剧场大卡（不显示集数）：按卡片标识找
         let card = app.descendants(matching: .any).matching(identifier: "hg.card").firstMatch
@@ -126,10 +128,10 @@ final class HGFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["hg.mine.login"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["hg.mine.downloads"].exists, "「我的」里不应再有离线下载")
 
-        // 红果扫码登录：二维码出现即可（确认需要真人手机扫码）
+        // 登录面板打开即可：默认是手机号登录（发码 / 登录的细节在 HGLoginSheetTests）
         app.buttons["hg.mine.login"].tap()
-        XCTAssertTrue(app.staticTexts["等待扫码…"].waitForExistence(timeout: 15), "二维码未加载")
-        attach(app, "login-qr")
+        XCTAssertTrue(app.textFields["hg.login.phone"].waitForExistence(timeout: 15), "登录面板没打开")
+        attach(app, "login")
     }
 
     /// 片源 + 下载 + 解密完成、画面时间前进后，播放面才标成 playing-N。

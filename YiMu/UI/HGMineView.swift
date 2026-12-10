@@ -658,13 +658,13 @@ struct HGSeriesListScreen: View {
                 switch kind {
                 case .history:
                     ForEach(library.history, id: \.series.id) { p in
-                        NavigationLink(value: p.series) { HGSeriesCard(series: p.series, subtitle: "看到第 \(p.episodeIndex + 1) 集") }
+                        HGSeriesLink(series: p.series) { HGSeriesCard(series: p.series, subtitle: "看到第 \(p.episodeIndex + 1) 集") }
                             .buttonStyle(.plain)
                             .contextMenu { Button("删除记录", systemImage: "trash", role: .destructive) { library.removeHistory(p.series.id) } }
                     }
                 case .favorites(let cloud):
                     ForEach(library.favorites(including: cloud.wrappedValue)) { s in
-                        NavigationLink(value: s) { HGSeriesCard(series: s, subtitle: { let parts = [library.progress(for: s.id).map { "看到第 \($0.episodeIndex + 1) 集" }, s.episode_count.map { "共 \($0) 集" }].compactMap { $0 }; return parts.isEmpty ? nil : parts.joined(separator: " · ") }()) }
+                        HGSeriesLink(series: s) { HGSeriesCard(series: s, subtitle: { let parts = [library.progress(for: s.id).map { "看到第 \($0.episodeIndex + 1) 集" }, s.episode_count.map { "共 \($0) 集" }].compactMap { $0 }; return parts.isEmpty ? nil : parts.joined(separator: " · ") }()) }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("hg.favorites.item.\(s.id)")
                             .contextMenu {
@@ -683,6 +683,7 @@ struct HGSeriesListScreen: View {
         .background(HGTheme.background)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .hgOpensSeries()
     }
 }
 
@@ -746,7 +747,7 @@ struct HGSeriesGridScreen: View {
         ScrollView {
             LazyVGrid(columns: columns, spacing: 18) {
                 ForEach(items) { s in
-                    NavigationLink(value: s) { HGSeriesCard(series: s, subtitle: s.episode_count.map { "共 \($0) 集" }) }
+                    HGSeriesLink(series: s) { HGSeriesCard(series: s, subtitle: s.episode_count.map { "共 \($0) 集" }) }
                         .buttonStyle(.plain)
                         .contextMenu {
                             if library.isFavorite(s.id) {
@@ -760,6 +761,7 @@ struct HGSeriesGridScreen: View {
         .background(HGTheme.background)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .hgOpensSeries()
     }
 }
 
