@@ -60,6 +60,8 @@
 - `YiMu/Core/HGCore.swift`：JSContext 宿主 + Native.*（网络、AES、摘要、gzip、计时器）
 - `YiMu/Core/HGCencDecryptor.swift`：CENC AES-CTR MP4 解密
 
+改代码前要知道的约束和已知问题见 [维护备忘](docs/maintenance-notes.md)。
+
 ## 本地构建
 
 使用 Xcode 打开工程。首次构建前在仓库根目录准备依赖，修改工程配置后用 XcodeGen 从 `project.yml` 重新生成工程。
